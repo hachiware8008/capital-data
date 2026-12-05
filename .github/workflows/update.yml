@@ -1,0 +1,50 @@
+name: update-market-data
+
+# Daily after the Tokyo close: 16:30 JST = 07:30 UTC, Mon-Fri.
+# At that time the latest US session (closed 05:00-06:00 JST) is also final.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "30 7 * * 1-5"
+
+permissions:
+  contents: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Fetch market data
+        run: python3 scripts/fetch_data.py
+
+      - name: Commit data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/
+          if git diff --cached --quiet; then
+            echo "no data changes"
+          else
+            git commit -m "data: update market data $(date -u +%FT%TZ)"
+            git push
+          fi
+
+      # Data is already committed above; this step exists so a partial
+      # fetch failure still surfaces as a failed (notified) workflow run.
+      - name: Health check (fail if any symbol errored)
+        run: |
+          python3 - <<'EOF'
+          import json, sys
+          d = json.load(open('data/latest.json'))
+          errs = [s for s in d['symbols'] if s['status'] != 'ok']
+          for s in errs:
+              print('ERROR', s['market'], s['symbol'], s.get('error'))
+          print(f"ok={d['summary']['ok']} error={d['summary']['error']}")
+          sys.exit(1 if errs else 0)
+          EOF
