@@ -508,6 +508,40 @@ def screen(symbols):
     return cands[:SCREEN_MAX]
 
 
+def repeated_failures(symbols, snap_dir, run_date):
+    """Symbols failing now and in the two previous published snapshots.
+
+    Three consecutive failures point at a symbol change or delisting
+    rather than a transient rate limit, so they are surfaced loudly
+    instead of holding the whole publish (Claude decision 2026-12-10).
+    Snapshots exist only for published runs, so this counts published
+    runs, not calendar business days.
+    """
+    failed_now = [s["symbol"] for s in symbols
+                  if s["status"] != "ok"]
+    if not failed_now:
+        return []
+    try:
+        names = sorted(n for n in os.listdir(snap_dir)
+                       if n.endswith(".json") and n[:-5] < run_date)
+    except OSError:
+        return []
+    prev_sets = []
+    for name in names[-2:]:
+        try:
+            with open(os.path.join(snap_dir, name),
+                      encoding="utf-8") as f:
+                prev = json.load(f)
+            prev_sets.append({s["symbol"] for s in prev["symbols"]
+                              if s["status"] != "ok"})
+        except Exception:
+            return []
+    if len(prev_sets) < 2:
+        return []
+    return [sym for sym in failed_now
+            if all(sym in ps for ps in prev_sets)]
+
+
 def main():
     started = time.time()
     now_utc = datetime.now(timezone.utc)
@@ -579,6 +613,9 @@ def main():
     print(f"summary: {ok}/{len(symbols)} ok, "
           f"screening candidates: {len(candidates)}, "
           f"elapsed: {time.time() - started:.0f}s")
+    for sym in repeated_failures(symbols, snap_dir,
+                                 doc["run_date_jst"]):
+        print(f"REPEATED FAILURE (3+ published runs): {sym}")
 
     floor = math.ceil(len(symbols) * MIN_OK_RATIO)
     prev_total = None
