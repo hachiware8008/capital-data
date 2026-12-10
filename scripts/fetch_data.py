@@ -42,10 +42,19 @@ Output:
   data/snapshots/<YYYY-MM-DD>.json - per-run snapshot (JST run date)
 
 Every symbol carries its own status ("ok" / "error"); failures are
-recorded in the JSON, never silently dropped. Exit code is 0 when at
-least one symbol succeeded, 2 when everything failed.
+recorded in the JSON, never silently dropped.
+
+Publish gate (added 2026-12-10 after a Yahoo 429 storm overwrote the
+published data with ok=3/343): the run only replaces latest.json and
+the daily snapshot when at least MIN_OK_RATIO of symbols succeeded
+and the universe has not shrunk below MIN_OK_RATIO of the previously
+published total. Otherwise the degraded document is written to
+data/staging-latest.json for diagnosis, the previously published
+data is left untouched, and the exit code is 3. Exit code 0 means
+the new data was published.
 """
 import json
+import math
 import os
 import sys
 import time
@@ -58,6 +67,7 @@ JST = timezone(timedelta(hours=9))
 UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
                     "(KHTML, like Gecko) Chrome/131.0 Safari/537.36"}
 REQUEST_INTERVAL = 0.35  # seconds between Yahoo requests
+MIN_OK_RATIO = 0.9  # publish gate: fraction of symbols that must be ok
 BACKOFF = [2, 5, 10]     # retry waits for 429 / transient errors
 
 # (code, Japanese/English name) - user holdings & watchlist + EPS-model stocks.
@@ -562,12 +572,6 @@ def main():
     snap_dir = os.path.join(data_dir, "snapshots")
     os.makedirs(snap_dir, exist_ok=True)
     text = json.dumps(doc, ensure_ascii=False, indent=2)
-    with open(os.path.join(data_dir, "latest.json"), "w",
-              encoding="utf-8") as f:
-        f.write(text + "\n")
-    with open(os.path.join(snap_dir, doc["run_date_jst"] + ".json"), "w",
-              encoding="utf-8") as f:
-        f.write(text + "\n")
 
     for s in symbols:
         if s["status"] != "ok":
@@ -575,7 +579,51 @@ def main():
     print(f"summary: {ok}/{len(symbols)} ok, "
           f"screening candidates: {len(candidates)}, "
           f"elapsed: {time.time() - started:.0f}s")
-    return 0 if ok > 0 else 2
+
+    floor = math.ceil(len(symbols) * MIN_OK_RATIO)
+    prev_total = None
+    try:
+        with open(os.path.join(data_dir, "latest.json"),
+                  encoding="utf-8") as f:
+            prev_total = json.load(f)["summary"]["total"]
+    except Exception:
+        prev_total = None
+    reasons = []
+    if ok < floor:
+        reasons.append(
+            f"ok {ok}/{len(symbols)} below {MIN_OK_RATIO:.0%} "
+            f"floor ({floor})")
+    if prev_total and len(symbols) < math.ceil(prev_total
+                                               * MIN_OK_RATIO):
+        reasons.append(
+            f"universe shrank {prev_total} -> {len(symbols)}")
+    if reasons:
+        staging_path = os.path.join(data_dir, "staging-latest.json")
+        with open(staging_path, "w", encoding="utf-8") as f:
+            f.write(text + "\n")
+        err_counts = {}
+        for s in symbols:
+            if s["status"] != "ok":
+                err_counts[s["error"]] = err_counts.get(
+                    s["error"], 0) + 1
+        top = ""
+        if err_counts:
+            top_err, top_n = max(err_counts.items(),
+                                 key=lambda kv: kv[1])
+            top = f" top_error={top_err!r} x{top_n}"
+        print(f"GATE HELD: {'; '.join(reasons)}; "
+              f"errors={len(symbols) - ok}{top}; latest.json and "
+              f"snapshot left untouched, degraded run staged to "
+              f"{staging_path}")
+        return 3
+
+    with open(os.path.join(data_dir, "latest.json"), "w",
+              encoding="utf-8") as f:
+        f.write(text + "\n")
+    with open(os.path.join(snap_dir, doc["run_date_jst"] + ".json"), "w",
+              encoding="utf-8") as f:
+        f.write(text + "\n")
+    return 0
 
 
 if __name__ == "__main__":
