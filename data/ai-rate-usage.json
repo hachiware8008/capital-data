@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-12T10:54:31.930106+09:00",
+  "updated_at": "2026-12-12T10:54:53.285156+09:00",
   "items": [
     {
       "name": "Codex",
@@ -11,11 +11,13 @@
       "name": "ChatGPT",
       "note": "Codex 5h枠",
       "remaining": 100,
-      "reset_at": 1797058473
+      "reset_at": 1797058494
     },
     {
       "name": "Claude Code",
-      "error": "HTTP Error 401: Unauthorized"
+      "note": "5h 98%",
+      "remaining": 98.0,
+      "reset_at": 1797541200
     },
     {
       "name": "Muse",
