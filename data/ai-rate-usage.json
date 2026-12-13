@@ -1,28 +1,28 @@
 {
-  "updated_at": "2026-12-13T15:53:47.981217+09:00",
+  "updated_at": "2026-12-13T16:53:46.929198+09:00",
   "items": [
     {
       "name": "Codex",
       "note": "リセット券 ×1",
       "remaining": 100,
-      "reset_at": 1797749630
+      "reset_at": 1797753228
     },
     {
       "name": "ChatGPT",
       "note": "Codex 5h枠",
       "remaining": 100,
-      "reset_at": 1797162830
+      "reset_at": 1797166428
     },
     {
       "name": "Claude Code",
       "note": "5h 100%",
       "remaining": 95.0,
-      "reset_at": 1797541200
+      "reset_at": 1797541199
     },
     {
       "name": "Muse",
       "note": "週間枠",
-      "remaining": 23,
+      "remaining": 22,
       "reset_at": 1797427320
     }
   ]
