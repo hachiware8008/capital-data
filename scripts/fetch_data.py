@@ -52,6 +52,22 @@ published total. Otherwise the degraded document is written to
 data/staging-latest.json for diagnosis, the previously published
 data is left untouched, and the exit code is 3. Exit code 0 means
 the new data was published.
+
+GitHub Actions standby/takeover (added 2026-12-15): the Actions run
+(16:30 JST) is a backup for the local 17:36 main run, and its
+workflow health-check step fails the job (sending a failure mail)
+whenever the published latest.json contains any error symbol. To
+keep that mail meaningful instead of noisy, an Actions run behaves
+as follows. Standby (the main run published the previous weekday
+with zero errors): publish only a 100%-ok document; anything less
+is staged to data/staging-latest.json and the run exits 0, leaving
+the healthy published data (and the health check) untouched.
+Takeover (no previous-weekday publish, or the published document
+has errors): the normal 90% gate and exit code 3 apply, so a real
+main-run outage still surfaces. Either way the run summary is
+written to data/actions-last-run.json for diagnosis, since Actions
+logs are not readable with the available credentials. Failed
+symbols also get one slower second-pass retry before the gate.
 """
 import json
 import math
@@ -542,6 +558,42 @@ def repeated_failures(symbols, snap_dir, run_date):
             if all(sym in ps for ps in prev_sets)]
 
 
+def previous_weekday(day):
+    """Most recent Mon-Fri date strictly before `day` (a date)."""
+    d = day - timedelta(days=1)
+    while d.weekday() >= 5:
+        d -= timedelta(days=1)
+    return d
+
+
+def actions_mode(prev_doc, today_jst):
+    """'standby' if the main run looks alive, else 'takeover'.
+
+    Standby requires the published document to be from the previous
+    weekday (or later) with zero error symbols. Anything else means
+    the main run may be down, so the backup must be allowed to
+    publish partial data and to fail loudly.
+    """
+    if not prev_doc:
+        return "takeover"
+    summary = prev_doc.get("summary") or {}
+    if summary.get("error"):
+        return "takeover"
+    run_date = prev_doc.get("run_date_jst") or ""
+    if run_date >= previous_weekday(today_jst).isoformat():
+        return "standby"
+    return "takeover"
+
+
+def publish_reasons(ok, total, prev_total, floor):
+    reasons = []
+    if ok < floor:
+        reasons.append(f"ok {ok}/{total} below publish floor ({floor})")
+    if prev_total and total < math.ceil(prev_total * MIN_OK_RATIO):
+        reasons.append(f"universe shrank {prev_total} -> {total}")
+    return reasons
+
+
 def main():
     started = time.time()
     now_utc = datetime.now(timezone.utc)
@@ -559,6 +611,34 @@ def main():
                   flush=True)
         time.sleep(REQUEST_INTERVAL)
     symbols.extend(fetch_crypto())
+
+    # Second pass: retry failed symbols once, slower. Skipped when
+    # failures are massive (a rate-limit storm), where retrying
+    # everything only prolongs the run; the publish gate handles it.
+    failed = [s for s in symbols if s["status"] != "ok"]
+    if failed and len(failed) <= 60:
+        print(f"second pass: retrying {len(failed)} failed symbols",
+              flush=True)
+        time.sleep(20)
+        plan_by_key = {(m, sym): (sym, name, m, ys, dg)
+                       for sym, name, m, ys, dg in plan}
+        for i, entry in enumerate(symbols):
+            if entry["status"] == "ok":
+                continue
+            if entry["market"] == "CRYPTO":
+                continue
+            retry = fetch_equity(*plan_by_key[(entry["market"],
+                                               entry["symbol"])])
+            if retry["status"] == "ok":
+                symbols[i] = retry
+            time.sleep(1.0)
+        if any(s["market"] == "CRYPTO" and s["status"] != "ok"
+               for s in symbols):
+            fresh = {e["symbol"]: e for e in fetch_crypto()}
+            symbols = [fresh[s["symbol"]]
+                       if s["market"] == "CRYPTO"
+                       and fresh[s["symbol"]]["status"] == "ok"
+                       else s for s in symbols]
 
     candidates = screen(symbols)
     ok = sum(1 for s in symbols if s["status"] == "ok")
@@ -617,23 +697,41 @@ def main():
                                  doc["run_date_jst"]):
         print(f"REPEATED FAILURE (3+ published runs): {sym}")
 
-    floor = math.ceil(len(symbols) * MIN_OK_RATIO)
-    prev_total = None
+    prev_doc = None
     try:
         with open(os.path.join(data_dir, "latest.json"),
                   encoding="utf-8") as f:
-            prev_total = json.load(f)["summary"]["total"]
+            prev_doc = json.load(f)
     except Exception:
-        prev_total = None
-    reasons = []
-    if ok < floor:
-        reasons.append(
-            f"ok {ok}/{len(symbols)} below {MIN_OK_RATIO:.0%} "
-            f"floor ({floor})")
-    if prev_total and len(symbols) < math.ceil(prev_total
-                                               * MIN_OK_RATIO):
-        reasons.append(
-            f"universe shrank {prev_total} -> {len(symbols)}")
+        prev_doc = None
+    prev_total = (prev_doc or {}).get("summary", {}).get("total")
+    in_actions = os.environ.get("GITHUB_ACTIONS") == "true"
+    mode = actions_mode(prev_doc, now_jst.date()) if in_actions else None
+    # Standby backup publishes only a perfect document; every other
+    # path keeps the 90% gate.
+    floor = (len(symbols) if mode == "standby"
+             else math.ceil(len(symbols) * MIN_OK_RATIO))
+    reasons = publish_reasons(ok, len(symbols), prev_total, floor)
+
+    def write_actions_log(published):
+        if not in_actions:
+            return
+        log = {
+            "generated_at_jst": doc["generated_at_jst"],
+            "mode": mode,
+            "published": published,
+            "summary": doc["summary"],
+            "failed_symbols": [
+                {"market": s["market"], "symbol": s["symbol"],
+                 "error": s.get("error")}
+                for s in symbols if s["status"] != "ok"],
+            "gate_reasons": reasons,
+        }
+        with open(os.path.join(data_dir, "actions-last-run.json"),
+                  "w", encoding="utf-8") as f:
+            f.write(json.dumps(log, ensure_ascii=False, indent=2)
+                    + "\n")
+
     if reasons:
         staging_path = os.path.join(data_dir, "staging-latest.json")
         with open(staging_path, "w", encoding="utf-8") as f:
@@ -652,6 +750,11 @@ def main():
               f"errors={len(symbols) - ok}{top}; latest.json and "
               f"snapshot left untouched, degraded run staged to "
               f"{staging_path}")
+        write_actions_log(published=False)
+        if mode == "standby":
+            print("standby backup: main run is healthy, exiting 0 "
+                  "without publishing")
+            return 0
         return 3
 
     with open(os.path.join(data_dir, "latest.json"), "w",
@@ -660,6 +763,7 @@ def main():
     with open(os.path.join(snap_dir, doc["run_date_jst"] + ".json"), "w",
               encoding="utf-8") as f:
         f.write(text + "\n")
+    write_actions_log(published=True)
     return 0
 
 
