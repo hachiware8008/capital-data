@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-22T12:53:49.305865+09:00",
+  "updated_at": "2026-12-22T13:53:50.924944+09:00",
   "items": [
     {
       "name": "Codex",
@@ -14,7 +14,7 @@
     {
       "name": "Muse",
       "note": "週間枠",
-      "remaining": 23,
+      "remaining": 22,
       "reset_at": 1798032120
     }
   ]
