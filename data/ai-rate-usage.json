@@ -1,13 +1,13 @@
 {
-  "updated_at": "2026-12-25T06:53:56.826155+09:00",
+  "updated_at": "2026-12-25T07:53:58.394305+09:00",
   "items": [
     {
       "name": "Codex",
-      "error": "HTTP Error 401: Unauthorized"
+      "error": "Remote end closed connection without response"
     },
     {
       "name": "Claude Code",
-      "note": "5h 100%",
+      "note": "5h 99%",
       "remaining": 100.0,
       "reset_at": 1798750800
     },
