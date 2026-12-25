@@ -1,9 +1,9 @@
 {
-  "updated_at": "2026-12-25T12:53:48.206305+09:00",
+  "updated_at": "2026-12-25T13:53:53.517633+09:00",
   "items": [
     {
       "name": "Codex",
-      "error": "HTTP Error 401: Unauthorized"
+      "error": "Remote end closed connection without response"
     },
     {
       "name": "Claude Code",
@@ -14,7 +14,7 @@
     {
       "name": "Muse",
       "note": "週間枠",
-      "remaining": 77,
+      "remaining": 76,
       "reset_at": 1798636920
     }
   ]
