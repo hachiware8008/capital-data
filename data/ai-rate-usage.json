@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-27T08:53:54.102572+09:00",
+  "updated_at": "2026-12-27T09:53:50.474904+09:00",
   "items": [
     {
       "name": "Codex",
@@ -11,7 +11,7 @@
       "name": "ChatGPT",
       "note": "Codex 5h枠",
       "remaining": 100,
-      "reset_at": 1798347235
+      "reset_at": 1798350832
     },
     {
       "name": "Claude Code",
@@ -22,7 +22,7 @@
     {
       "name": "Muse",
       "note": "週間枠",
-      "remaining": 55,
+      "remaining": 54,
       "reset_at": 1798636920
     }
   ]
