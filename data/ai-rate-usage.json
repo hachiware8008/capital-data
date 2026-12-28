@@ -1,17 +1,9 @@
 {
-  "updated_at": "2026-12-28T15:53:58.238187+09:00",
+  "updated_at": "2026-12-28T16:56:16.607275+09:00",
   "items": [
     {
       "name": "Codex",
-      "note": "リセット券 ×0",
-      "remaining": 98,
-      "reset_at": 1799043916
-    },
-    {
-      "name": "ChatGPT",
-      "note": "Codex 5h枠",
-      "remaining": 90,
-      "reset_at": 1798457116
+      "error": "Remote end closed connection without response"
     },
     {
       "name": "Claude Code",
@@ -22,7 +14,7 @@
     {
       "name": "Muse",
       "note": "週間枠",
-      "remaining": 30,
+      "remaining": 29,
       "reset_at": 1798636920
     }
   ]
