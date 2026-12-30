@@ -1,17 +1,17 @@
 {
-  "updated_at": "2026-12-30T09:53:50.620126+09:00",
+  "updated_at": "2026-12-30T10:53:50.816965+09:00",
   "items": [
     {
       "name": "Codex",
       "note": "リセット券 ×0",
-      "remaining": 84,
-      "reset_at": 1799118354
+      "remaining": 100,
+      "reset_at": 1799200433
     },
     {
       "name": "ChatGPT",
       "note": "Codex 5h枠",
       "remaining": 100,
-      "reset_at": 1798610032
+      "reset_at": 1798613633
     },
     {
       "name": "Claude Code",
