@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-12-31T02:53:48.278498+09:00",
+  "updated_at": "2026-12-31T03:53:45.882436+09:00",
   "items": [
     {
       "name": "Codex",
@@ -15,7 +15,7 @@
     },
     {
       "name": "Claude Code",
-      "note": "5h 86%",
+      "note": "5h 85%",
       "remaining": 95.0,
       "reset_at": 1798750800
     },
